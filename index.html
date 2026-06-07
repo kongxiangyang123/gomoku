@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>五子棋 - Gomoku</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+        }
+
+        .container {
+            text-align: center;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 30px 40px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        h1 {
+            color: #e2e8f0;
+            font-size: 2rem;
+            margin-bottom: 10px;
+            letter-spacing: 4px;
+            text-shadow: 0 0 20px rgba(147, 197, 253, 0.5);
+        }
+
+        .info-bar {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 40px;
+            margin-bottom: 20px;
+        }
+
+        .player-indicator {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.1rem;
+            color: #cbd5e1;
+            padding: 8px 20px;
+            border-radius: 30px;
+            background: rgba(255, 255, 255, 0.08);
+            transition: all 0.3s;
+        }
+
+        .player-indicator.active {
+            background: rgba(255, 255, 255, 0.15);
+            box-shadow: 0 0 20px rgba(147, 197, 253, 0.4);
+            color: #fff;
+            transform: scale(1.05);
+        }
+
+        .stone {
+            display: inline-block;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            vertical-align: middle;
+        }
+
+        .stone.black {
+            background: radial-gradient(circle at 35% 35%, #555, #111);
+            box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.6);
+        }
+
+        .stone.white {
+            background: radial-gradient(circle at 35% 35%, #fff, #ccc);
+            box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        .score {
+            color: #94a3b8;
+            font-size: 0.9rem;
+            margin-left: 6px;
+        }
+
+        canvas {
+            border-radius: 12px;
+            cursor: pointer;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        canvas:hover {
+            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.6);
+        }
+
+        .win-message {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            background: rgba(0, 0, 0, 0.9);
+            color: #fbbf24;
+            font-size: 2.5rem;
+            font-weight: bold;
+            padding: 30px 60px;
+            border-radius: 16px;
+            border: 2px solid #fbbf24;
+            z-index: 100;
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            pointer-events: none;
+            text-shadow: 0 0 20px rgba(251, 191, 36, 0.6);
+        }
+
+        .win-message.show {
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        .btn-group {
+            margin-top: 20px;
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+        }
+
+        button {
+            padding: 10px 28px;
+            font-size: 1rem;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: bold;
+            letter-spacing: 2px;
+            transition: all 0.3s;
+            font-family: inherit;
+        }
+
+        .btn-reset {
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            color: white;
+        }
+
+        .btn-reset:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(99, 102, 241, 0.5);
+        }
+
+        .btn-undo {
+            background: rgba(255, 255, 255, 0.1);
+            color: #cbd5e1;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .btn-undo:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>五 子 棋</h1>
+
+        <div class="info-bar">
+            <div class="player-indicator active" id="blackIndicator">
+                <span class="stone black"></span> 黑棋
+                <span class="score" id="blackScore">0</span>
+            </div>
+            <span style="color: #64748b; font-weight: bold;">VS</span>
+            <div class="player-indicator" id="whiteIndicator">
+                <span class="stone white"></span> 白棋
+                <span class="score" id="whiteScore">0</span>
+            </div>
+        </div>
+
+        <canvas id="board" width="570" height="570"></canvas>
+
+        <div class="btn-group">
+            <button class="btn-undo" onclick="gomoku.undo()">悔 棋</button>
+            <button class="btn-reset" onclick="gomoku.reset()">重新开始</button>
+        </div>
+    </div>
+
+    <div class="win-message" id="winMessage"></div>
+
+    <script>
+        class Gomoku {
+            constructor() {
+                this.canvas = document.getElementById('board');
+                this.ctx = this.canvas.getContext('2d');
+                this.size = 15;
+                this.cellSize = this.canvas.width / (this.size + 1);
+                this.padding = this.cellSize;
+
+                this.board = Array.from({ length: this.size }, () => Array(this.size).fill(null));
+                this.currentPlayer = 'black';
+                this.history = [];
+                this.gameOver = false;
+                this.winLine = [];
+                this.scores = { black: 0, white: 0 };
+
+                this.canvas.addEventListener('click', (e) => this.handleClick(e));
+                this.draw();
+            }
+
+            handleClick(e) {
+                if (this.gameOver) return;
+
+                const rect = this.canvas.getBoundingClientRect();
+                const scaleX = this.canvas.width / rect.width;
+                const scaleY = this.canvas.height / rect.height;
+                const x = (e.clientX - rect.left) * scaleX;
+                const y = (e.clientY - rect.top) * scaleY;
+
+                const col = Math.round((x - this.padding) / this.cellSize);
+                const row = Math.round((y - this.padding) / this.cellSize);
+
+                if (row < 0 || row >= this.size || col < 0 || col >= this.size) return;
+                if (this.board[row][col] !== null) return;
+
+                this.board[row][col] = this.currentPlayer;
+                this.history.push({ row, col, player: this.currentPlayer });
+
+                this.draw();
+
+                const result = this.checkWin(row, col, this.currentPlayer);
+                if (result) {
+                    this.gameOver = true;
+                    this.winLine = result;
+                    this.scores[this.currentPlayer]++;
+                    this.highlightWin();
+                    this.showWinMessage(this.currentPlayer);
+                    this.updateScore();
+                    return;
+                }
+
+                if (this.isDraw()) {
+                    this.gameOver = true;
+                    this.showWinMessage('draw');
+                    return;
+                }
+
+                this.currentPlayer = this.currentPlayer === 'black' ? 'white' : 'black';
+                this.updateIndicator();
+            }
+
+            draw() {
+                const ctx = this.ctx;
+                const w = this.canvas.width;
+                const h = this.canvas.height;
+
+                // 棋盘背景
+                const gradient = ctx.createLinearGradient(0, 0, w, h);
+                gradient.addColorStop(0, '#deb887');
+                gradient.addColorStop(0.5, '#d2a56a');
+                gradient.addColorStop(1, '#c49550');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, w, h);
+                ctx.strokeStyle = '#8b6914';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(2, 2, w - 4, h - 4);
+
+                // 网格线
+                ctx.strokeStyle = '#4a3728';
+                ctx.lineWidth = 0.8;
+                for (let i = 0; i < this.size; i++) {
+                    const pos = this.padding + i * this.cellSize;
+                    ctx.beginPath();
+                    ctx.moveTo(this.padding, pos);
+                    ctx.lineTo(this.padding + (this.size - 1) * this.cellSize, pos);
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.moveTo(pos, this.padding);
+                    ctx.lineTo(pos, this.padding + (this.size - 1) * this.cellSize);
+                    ctx.stroke();
+                }
+
+                // 星位点
+                const starPoints = [
+                    [3, 3],
+                    [3, 7],
+                    [3, 11],
+                    [7, 3],
+                    [7, 7],
+                    [7, 11],
+                    [11, 3],
+                    [11, 7],
+                    [11, 11]
+                ];
+                for (const [r, c] of starPoints) {
+                    const x = this.padding + c * this.cellSize;
+                    const y = this.padding + r * this.cellSize;
+                    ctx.fillStyle = '#4a3728';
+                    ctx.beginPath();
+                    ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // 棋子
+                for (let r = 0; r < this.size; r++) {
+                    for (let c = 0; c < this.size; c++) {
+                        if (this.board[r][c]) {
+                            const x = this.padding + c * this.cellSize;
+                            const y = this.padding + r * this.cellSize;
+                            const radius = this.cellSize * 0.43;
+
+                            // 阴影
+                            ctx.fillStyle = 'rgba(0,0,0,0.25)';
+                            ctx.beginPath();
+                            ctx.arc(x + 2, y + 2, radius, 0, Math.PI * 2);
+                            ctx.fill();
+
+                            if (this.board[r][c] === 'black') {
+                                const g = ctx.createRadialGradient(x - radius * 0.3, y - radius * 0.3, radius * 0.1, x, y,
+                                    radius);
+                                g.addColorStop(0, '#666');
+                                g.addColorStop(0.7, '#1a1a1a');
+                                g.addColorStop(1, '#000');
+                                ctx.fillStyle = g;
+                            } else {
+                                const g = ctx.createRadialGradient(x - radius * 0.3, y - radius * 0.3, radius * 0.1, x, y,
+                                    radius);
+                                g.addColorStop(0, '#fff');
+                                g.addColorStop(0.7, '#e8e8e8');
+                                g.addColorStop(1, '#b0b0b0');
+                                ctx.fillStyle = g;
+                            }
+                            ctx.beginPath();
+                            ctx.arc(x, y, radius, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+                            ctx.lineWidth = 1;
+                            ctx.stroke();
+
+                            // 最后落子标记
+                            if (this.history.length > 0) {
+                                const last = this.history[this.history.length - 1];
+                                if (r === last.row && c === last.col) {
+                                    ctx.fillStyle = '#ef4444';
+                                    ctx.beginPath();
+                                    ctx.arc(x, y, 4, 0, Math.PI * 2);
+                                    ctx.fill();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            checkWin(row, col, player) {
+                const directions = [
+                    [0, 1],
+                    [1, 0],
+                    [1, 1],
+                    [1, -1]
+                ]; // 水平、垂直、正对角线、反对角线
+
+                for (const [dr, dc] of directions) {
+                    const line = [
+                        [row, col]
+                    ];
+
+                    // 正方向
+                    for (let i = 1; i < 5; i++) {
+                        const r = row + dr * i;
+                        const c = col + dc * i;
+                        if (r >= 0 && r < this.size && c >= 0 && c < this.size && this.board[r][c] === player) {
+                            line.push([r, c]);
+                        } else break;
+                    }
+
+                    // 反方向
+                    for (let i = 1; i < 5; i++) {
+                        const r = row - dr * i;
+                        const c = col - dc * i;
+                        if (r >= 0 && r < this.size && c >= 0 && c < this.size && this.board[r][c] === player) {
+                            line.unshift([r, c]);
+                        } else break;
+                    }
+
+                    if (line.length >= 5) return line;
+                }
+                return null;
+            }
+
+            highlightWin() {
+                const ctx = this.ctx;
+                for (const [r, c] of this.winLine) {
+                    const x = this.padding + c * this.cellSize;
+                    const y = this.padding + r * this.cellSize;
+                    ctx.strokeStyle = 'rgba(239, 68, 68, 0.8)';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(x, y, this.cellSize * 0.48, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(255, 215, 0, 0.7)';
+                    ctx.lineWidth = 1.5;
+                    ctx.setLineDash([5, 3]);
+                    ctx.beginPath();
+                    ctx.arc(x, y, this.cellSize * 0.52, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            }
+
+            isDraw() {
+                return this.board.every(row => row.every(cell => cell !== null));
+            }
+
+            showWinMessage(player) {
+                const msg = document.getElementById('winMessage');
+                if (player === 'draw') {
+                    msg.textContent = '🤝 平局！';
+                    msg.style.color = '#94a3b8';
+                    msg.style.borderColor = '#94a3b8';
+                } else {
+                    const name = player === 'black' ? '⚫ 黑棋' : '⚪ 白棋';
+                    msg.textContent = `🎉 ${name} 获胜！`;
+                    msg.style.color = player === 'black' ? '#fbbf24' : '#e2e8f0';
+                    msg.style.borderColor = player === 'black' ? '#fbbf24' : '#e2e8f0';
+                }
+                msg.classList.add('show');
+
+                setTimeout(() => {
+                    msg.classList.remove('show');
+                }, 2500);
+            }
+
+            updateIndicator() {
+                document.getElementById('blackIndicator').classList.toggle('active', this.currentPlayer === 'black');
+                document.getElementById('whiteIndicator').classList.toggle('active', this.currentPlayer === 'white');
+            }
+
+            updateScore() {
+                document.getElementById('blackScore').textContent = this.scores.black;
+                document.getElementById('whiteScore').textContent = this.scores.white;
+            }
+
+            undo() {
+                if (this.gameOver || this.history.length === 0) return;
+
+                const last = this.history.pop();
+                this.board[last.row][last.col] = null;
+                this.currentPlayer = last.player;
+                this.winLine = [];
+                this.updateIndicator();
+                this.draw();
+            }
+
+            reset() {
+                this.board = Array.from({ length: this.size }, () => Array(this.size).fill(null));
+                this.currentPlayer = 'black';
+                this.history = [];
+                this.gameOver = false;
+                this.winLine = [];
+                this.updateIndicator();
+                this.draw();
+            }
+        }
+
+        const gomoku = new Gomoku();
+    </script>
+</body>
+</html>
